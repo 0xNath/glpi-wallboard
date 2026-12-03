@@ -11,6 +11,10 @@ Fed live by [`glpi-realtime`](https://github.com/0xNath/glpi-realtime),
 [`glpi-documentaliste`](https://github.com/0xNath/glpi-documentaliste), and
 [`glpi-warroom`](https://github.com/0xNath/glpi-warroom) — with **zero MariaDB polling spam**.
 
+| | |
+|---|---|
+| ![Dark-mode TV wallboard with live KPIs, zero-PII queue, and ecosystem signals](docs/img/wallboard-tv.png) | ![Per-entity carousel rotation slide with scoped KPIs](docs/img/wallboard-entity.png) |
+
 ## Features
 
 - **Service Desk & DSI KPIs**: Aggregated per-entity and per-group counters for unassigned
