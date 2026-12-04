@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- **Multi-Screen Layout Presets (`LayoutPreset`)**: 4 strictly allowlisted TV screen profiles (`noc`, `servicedesk`, `executive`, `crisis`) selectable via kiosk token claim or preset ID, with automatic Major Incident Takeover (`crisis`) when `glpi-warroom` reports an active SEV1.
+- **Dual-Key Zero-Downtime Kiosk Token Rotation (`KioskTokenManager`)**: `current_secret` + `previous_secret` grace window rotation with constant-time `hash_equals` verification, scoped claims (`preset`, `entity_ids`, `expires_at`, `label`, `jti`), and `revoked_jti` list. Both `kiosk_signing_secret` and `kiosk_previous_signing_secret` are registered in `Hooks::SECURED_CONFIGS`.
+- **SLA Breach Ticker & Alert Threshold Engine (`ThresholdEvaluator`)**: Deterministic traffic-light states (`ok` / `warning` / `critical`) for backlog, SLA breach risk (`<30m` remaining), CSAT drop, and active SEV1 crisis, rendered with CSS-class-only pulse badges respecting `prefers-reduced-motion`.
+- **Expanded Fail-Open Ecosystem Feed Aggregator (`EcosystemFeeds`)**: Added fail-open readers for `glpi-oncall`, `glpi-csat-pulse`, `glpi-changeguard`, `glpi-cmdb-drift`, `glpi-onboarding`, and `glpi-realtime` SSE/WS push trigger status, plus FinOps budget/deflection metrics on `glpi-hive` and impact timeline/comms cadence on `glpi-warroom`.
+- **Admin UI & TV UI upgrades**: Added preset selector, graceful dual-key rotation action, and scoped token issuance form to `front/config.php` (native Tabler styling, guarded GLPI 12 CSRF helpers), and SLA breach ticker + Crisis Takeover panel to `front/wallboard.php` (strict CSP, zero inline styles/scripts).
+- **Unit tests**: Added `layout_preset_test.php`, `kiosk_token_rotation_test.php`, `threshold_evaluator_test.php`, and expanded `ecosystem_feeds_test.php`.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added

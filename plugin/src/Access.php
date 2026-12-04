@@ -5,7 +5,8 @@ declare(strict_types=1);
 /**
  * Authorization for glpi-wallboard:
  * - Interactive GLPI session with profile right plugin_wallboard_view + active entities
- * - Scoped read-only KioskToken (HMAC + expiration + IP allowlist + entity scope)
+ * - Scoped read-only KioskTokenManager (v2: dual-key rotation, preset claim, JTI revocation)
+ * - Scoped read-only KioskToken (v1: backward compatibility)
  *
  * @license GPL-3.0-or-later
  */
@@ -18,6 +19,7 @@ final class Access
 
     private Config $config;
     private ?KioskToken $kioskToken;
+    private ?KioskTokenManager $kioskTokenManager;
 
     /** @var callable(): bool|null */
     private $sessionRightChecker;
@@ -30,17 +32,20 @@ final class Access
      * @param KioskToken|null         $kioskToken
      * @param callable(): bool|null   $sessionRightChecker
      * @param callable(): int[]|null  $sessionEntitiesProvider
+     * @param KioskTokenManager|null  $kioskTokenManager
      */
     public function __construct(
         Config $config,
         ?KioskToken $kioskToken = null,
         ?callable $sessionRightChecker = null,
-        ?callable $sessionEntitiesProvider = null
+        ?callable $sessionEntitiesProvider = null,
+        ?KioskTokenManager $kioskTokenManager = null
     ) {
         $this->config = $config;
         $this->kioskToken = $kioskToken;
         $this->sessionRightChecker = $sessionRightChecker;
         $this->sessionEntitiesProvider = $sessionEntitiesProvider;
+        $this->kioskTokenManager = $kioskTokenManager;
     }
 
     public static function install(): void
@@ -58,14 +63,14 @@ final class Access
     }
 
     /**
-     * Authorize a wallboard request via either a kiosk token or an authenticated GLPI session.
+     * Authorize a wallboard request via either a kiosk token (v2 or v1) or an authenticated GLPI session.
      *
      * Returns an authorization context:
-     * ['mode' => 'kiosk'|'session', 'entities' => int[], 'groups' => int[], 'label' => string]
+     * ['mode' => 'kiosk'|'session', 'entities' => int[], 'groups' => int[], 'label' => string, 'preset' => string|null]
      *
      * @param string|null $token    Optional kiosk token
      * @param string      $clientIp Remote IP address
-     * @return array{mode: string, entities: int[], groups: int[], label: string}
+     * @return array{mode: string, entities: int[], groups: int[], label: string, preset: string|null}
      */
     public function authorize(?string $token, string $clientIp): array
     {
@@ -74,17 +79,36 @@ final class Access
                 throw new \RuntimeException('Kiosk mode is disabled.', 403);
             }
 
-            $verifier = $this->kioskToken ?? KioskToken::fromConfig($this->config);
-            $claims = $verifier->verify($token, $clientIp);
-            if ($claims === null) {
-                throw new \RuntimeException('Invalid, expired, or IP-restricted kiosk token.', 403);
+            $claims = null;
+
+            // Try v2 KioskTokenManager first (dual-key rotation + preset claim + JTI revocation).
+            try {
+                $manager = $this->kioskTokenManager ?? KioskTokenManager::fromConfig($this->config);
+                $claims = $manager->verify($token, $clientIp);
+            } catch (\Throwable) {
+                $claims = null;
             }
+
+            // Fall back to v1 KioskToken for backward compatibility.
+            if ($claims === null) {
+                $verifier = $this->kioskToken ?? KioskToken::fromConfig($this->config);
+                $claims = $verifier->verify($token, $clientIp);
+            }
+
+            if ($claims === null) {
+                throw new \RuntimeException('Invalid, expired, revoked, or IP-restricted kiosk token.', 403);
+            }
+
+            $preset = isset($claims['preset']) && is_string($claims['preset']) && LayoutPreset::isValid($claims['preset'])
+                ? $claims['preset']
+                : null;
 
             return [
                 'mode'     => 'kiosk',
                 'entities' => array_values(array_map('intval', (array) $claims['entities'])),
                 'groups'   => array_values(array_map('intval', (array) ($claims['groups'] ?? []))),
                 'label'    => (string) ($claims['label'] ?? 'kiosk'),
+                'preset'   => $preset,
             ];
         }
 
@@ -102,6 +126,7 @@ final class Access
             'entities' => $entities,
             'groups'   => [],
             'label'    => 'session',
+            'preset'   => null,
         ];
     }
 

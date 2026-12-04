@@ -7,9 +7,14 @@
 
 Real-time dark-mode TV wallboard plugin for Service Desk & DSI in **GLPI 11 and 12**.
 Fed live by [`glpi-realtime`](https://github.com/0xNath/glpi-realtime),
+[`glpi-warroom`](https://github.com/0xNath/glpi-warroom),
+[`glpi-oncall`](https://github.com/0xNath/glpi-oncall),
+[`glpi-csat-pulse`](https://github.com/0xNath/glpi-csat-pulse),
+[`glpi-changeguard`](https://github.com/0xNath/glpi-changeguard),
+[`glpi-cmdb-drift`](https://github.com/0xNath/glpi-cmdb-drift),
 [`glpi-hive`](https://github.com/0xNath/glpi-hive),
-[`glpi-documentaliste`](https://github.com/0xNath/glpi-documentaliste), and
-[`glpi-warroom`](https://github.com/0xNath/glpi-warroom) — with **zero MariaDB polling spam**.
+[`glpi-onboarding`](https://github.com/0xNath/glpi-onboarding), and
+[`glpi-documentaliste`](https://github.com/0xNath/glpi-documentaliste) — with **zero MariaDB polling spam**.
 
 ## Screenshots (GLPI 12)
 
@@ -17,23 +22,17 @@ Fed live by [`glpi-realtime`](https://github.com/0xNath/glpi-realtime),
 |---|---|
 | ![Real-time GLPI 12 dark-mode TV wallboard with live KPIs and zero-PII queue](docs/img/wallboard-live.png) | ![GLPI 12 Wallboard configuration with kiosk IP allowlist and ecosystem feeds](docs/img/wallboard-config.png) |
 
-## Features
+## Features (`v0.2.0`)
 
-- **Service Desk & DSI KPIs**: Aggregated per-entity and per-group counters for unassigned
-  tickets, SLA-critical tickets, overdue tickets, open incidents, active technicians, and
-  recent changes/problems.
-- **Zero PII on TV screens**: Never exposes ticket descriptions, followups, requester emails,
-  phone numbers, or credentials. Highlights are stripped and sanitized automatically.
-- **Scoped read-only kiosk mode**: Dedicated HMAC-signed kiosk tokens with expiration,
-  per-entity scoping, IP/CIDR allowlist, and one-click rotation — plus standard GLPI
-  `plugin_wallboard_view` profile authorization.
-- **Live ecosystem banners (fail-open)**:
-  - `glpi-warroom`: Active major incident banner at the top of the screen.
-  - `glpi-hive`: Live ticket storms and correlated Dynatrace Problems (`ai:alerts`).
-  - `glpi-documentaliste`: Pending RGPD approval count and daily secret-block counter.
-- **Dark-mode responsive TV UI**: Automatic team/entity carousel rotation, live `glpi-realtime`
-  WebSocket refresh hook (graceful long-interval fallback), strict CSP (`script-src 'self'`,
-  `style-src 'self'`), and `textContent`-only DOM rendering (zero XSS).
+- **Multi-Screen Layout Presets (`LayoutPreset`)**: 4 strictly allowlisted TV screen profiles selectable via kiosk token claim or preset ID:
+  - `noc` (**NOC Infrastructure**): P1/P2 backlog, SLA breach ticker, `glpi-warroom` active SEV1 banner, `glpi-cmdb-drift` Shadow IT count, `glpi-oncall` current responder.
+  - `servicedesk` (**Helpdesk Floor**): Open/unassigned tickets, first-response metrics, `glpi-csat-pulse` live CSAT % & weak-signal count, priority queues.
+  - `executive` (**IT Leadership**): Weekly SLA compliance, `glpi-changeguard` freeze window status & upcoming CAB count, `glpi-hive` FinOps budget gauge & deflected tickets, `glpi-onboarding` active arrivals.
+  - `crisis` (**Major Incident Takeover**): Automatically takes over the screen when `glpi-warroom` reports an active SEV1, displaying the impact timeline and comms cadence countdown.
+- **Zero-Downtime Kiosk Token Rotation & Scoped Claims (`KioskTokenManager`)**: Dual-key HMAC-SHA256 rotation (`current_secret` + `previous_secret` grace window) with constant-time `hash_equals` verification, per-token `jti` revocation list, strict `preset` pinning, `entity_ids` scoping, `expires_at` enforcement, and IPv4/IPv6 CIDR allowlist.
+- **SLA Breach Ticker & Alert Threshold Engine (`ThresholdEvaluator`)**: Deterministic traffic-light states (`ok` / `warning` / `critical`) for backlog, SLA breach risk (`<30m` remaining), CSAT drop, and active SEV1 crisis — rendered with CSS-class-only pulse badges that respect `prefers-reduced-motion`.
+- **Expanded Fail-Open Ecosystem Feeds (`EcosystemFeeds`)**: Zero fatal errors when any companion plugin is absent (`glpi-warroom`, `glpi-oncall`, `glpi-csat-pulse`, `glpi-changeguard`, `glpi-cmdb-drift`, `glpi-hive`, `glpi-onboarding`, `glpi-documentaliste`, `glpi-realtime`).
+- **Zero PII & Strict CSP**: Never exposes ticket descriptions, followups, requester emails, phone numbers, or credentials. Enforces `script-src 'self'`, `style-src 'self'`, zero inline scripts/styles/handlers, and `textContent`-only DOM rendering.
 
 ## Architecture
 
@@ -41,22 +40,18 @@ Fed live by [`glpi-realtime`](https://github.com/0xNath/glpi-realtime),
 flowchart LR
     tv["TV Screen (Dark Mode)<br/>wallboard.js + wallboard.css"]
     php["GLPI Plugin (wallboard)<br/>ajax/snapshot.php"]
-    auth["Access + KioskToken<br/>(Right / HMAC + IP + Entity)"]
-    snap["Snapshot<br/>(KPI Aggregation + PII Scrub)"]
+    auth["Access + KioskTokenManager<br/>(Dual-Key HMAC + IP + Preset + JTI)"]
+    preset["LayoutPreset<br/>(noc / servicedesk / executive / crisis)"]
+    snap["Snapshot + ThresholdEvaluator<br/>(KPIs + SLA Ticker + PII Scrub)"]
     feeds["EcosystemFeeds (fail-open)"]
-    rt["glpi-realtime<br/>(Live WS refresh)"]
-    hive["glpi-hive<br/>(ai:alerts)"]
-    doc["glpi-documentaliste<br/>(RGPD / blocks)"]
-    war["glpi-warroom<br/>(Major incidents)"]
+    rt["glpi-realtime<br/>(WS / SSE push trigger)"]
 
     tv -- "GET snapshot (on event / fallback)" --> php
     rt -. "live invalidation" .-> tv
     php --> auth
+    php --> preset
     php --> snap
     php --> feeds
-    feeds -.-> hive
-    feeds -.-> doc
-    feeds -.-> war
 ```
 
 ## Installation
@@ -64,13 +59,14 @@ flowchart LR
 1. Copy `plugin/` into your GLPI `plugins/wallboard/` directory.
 2. In GLPI, go to **Setup > Plugins**, install and enable **Wallboard**.
 3. Grant `plugin_wallboard_view` to appropriate profiles or issue a scoped kiosk token
-   with an IP allowlist under **Setup > Plugins > Wallboard**.
-4. Open `/plugins/wallboard/front/wallboard.php` on your Service Desk TV display.
+   (pinned to a screen preset and entity list) with an IP allowlist under **Setup > Plugins > Wallboard**.
+4. Open `/plugins/wallboard/front/wallboard.php` on your Service Desk or NOC TV display.
 
 ## Running Tests
 
 ```bash
 find plugin -name '*.php' -print0 | xargs -0 -n1 php -l
+node --check plugin/public/wallboard.js
 for t in plugin/tests/*_test.php; do php "$t" || exit 1; done
 ```
 

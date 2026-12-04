@@ -29,7 +29,7 @@ namespace {
 
     plugin_init_wallboard();
 
-    if (($PLUGIN_HOOKS['secured_configs']['wallboard'] ?? null) !== ['kiosk_signing_secret', 'valkey_password']) {
+    if (($PLUGIN_HOOKS['secured_configs']['wallboard'] ?? null) !== ['kiosk_signing_secret', 'kiosk_previous_signing_secret', 'valkey_password']) {
         fwrite(STDERR, "FAIL: secured_configs not registered on GLPI 12\n");
         exit(1);
     }

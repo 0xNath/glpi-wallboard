@@ -125,7 +125,9 @@ final class Snapshot
 
             $slaState = 'ok';
             $ttr = isset($t['time_to_resolve_ts']) ? (int) $t['time_to_resolve_ts'] : null;
+            $remainingSeconds = null;
             if ($ttr !== null && $ttr > 0) {
+                $remainingSeconds = $ttr - $now;
                 if ($ttr <= $now) {
                     $slaState = 'overdue';
                     $kpis['overdue_tickets']++;
@@ -139,15 +141,20 @@ final class Snapshot
 
             // Highlight urgent, overdue, SLA-critical, or unassigned tickets (strictly sanitized).
             $urgency = max(1, min(5, (int) ($t['urgency'] ?? 3)));
+            if ($urgency >= 4) {
+                $kpis['p1_p2_backlog']++;
+                $byEntity[$eid]['kpis']['p1_p2_backlog']++;
+            }
             if ($slaState !== 'ok' || $urgency >= 4 || $isUnassigned) {
                 $highlights[] = [
-                    'id'          => (int) ($t['id'] ?? 0),
-                    'entities_id' => $eid,
-                    'category'    => self::scrubText((string) ($t['category'] ?? 'Uncategorized'), 48),
-                    'title'       => self::scrubText((string) ($t['name'] ?? ''), 96),
-                    'urgency'     => $urgency,
-                    'sla_state'   => $slaState,
-                    'unassigned'  => $isUnassigned,
+                    'id'                 => (int) ($t['id'] ?? 0),
+                    'entities_id'        => $eid,
+                    'category'           => self::scrubText((string) ($t['category'] ?? 'Uncategorized'), 48),
+                    'title'              => self::scrubText((string) ($t['name'] ?? ''), 96),
+                    'urgency'            => $urgency,
+                    'sla_state'          => $slaState,
+                    'remaining_seconds'  => $remainingSeconds,
+                    'unassigned'         => $isUnassigned,
                 ];
             }
         }
@@ -187,6 +194,9 @@ final class Snapshot
 
         $highlights = array_slice($highlights, 0, $this->config->getMaxHighlights());
 
+        $thresholdEval = ThresholdEvaluator::fromConfig($this->config, $this->clock)
+            ->evaluate($kpis, $highlights, $ecosystemFeeds);
+
         return [
             'generated_at' => gmdate('Y-m-d\TH:i:s\Z', $now),
             'entities'     => $allowedEntities,
@@ -195,6 +205,8 @@ final class Snapshot
             'by_entity'    => array_values($byEntity),
             'highlights'   => $highlights,
             'ecosystem'    => $ecosystemFeeds,
+            'thresholds'   => $thresholdEval,
+            'sla_ticker'   => $thresholdEval['sla_ticker'],
         ];
     }
 
@@ -375,6 +387,7 @@ final class Snapshot
             'open_incidents'          => 0,
             'active_technicians'      => 0,
             'recent_changes_problems' => 0,
+            'p1_p2_backlog'           => 0,
         ];
     }
 }

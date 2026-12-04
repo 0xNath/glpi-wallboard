@@ -33,6 +33,12 @@ body {
     gap: 1.5rem;
 }
 
+/* Multi-screen preset accents */
+.wb-preset-noc .wb-header { border-bottom-color: var(--wb-info); }
+.wb-preset-servicedesk .wb-header { border-bottom-color: var(--wb-ok); }
+.wb-preset-executive .wb-header { border-bottom-color: var(--wb-neutral); }
+.wb-preset-crisis .wb-header { border-bottom-color: var(--wb-danger); }
+
 .banner {
     background: #7f1d1d;
     border: 2px solid var(--wb-danger);
@@ -51,14 +57,17 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 1px solid var(--wb-border);
+    border-bottom: 2px solid var(--wb-border);
     padding-bottom: 1rem;
+    gap: 1rem;
+    flex-wrap: wrap;
 }
 
 .wb-title-block {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.85rem;
+    flex-wrap: wrap;
 }
 
 .wb-title {
@@ -72,9 +81,14 @@ body {
     border: 1px solid var(--wb-border);
     border-radius: 999px;
     padding: 0.35rem 1rem;
-    font-size: 1rem;
+    font-size: 0.95rem;
     color: var(--wb-info);
     font-weight: 600;
+}
+
+.wb-pill-preset {
+    color: var(--wb-neutral);
+    border-color: var(--wb-neutral);
 }
 
 .wb-meta {
@@ -108,10 +122,157 @@ body {
     border: 1px solid var(--wb-danger);
 }
 
+/* Traffic-light threshold pulse badges (CSS-only, zero inline styles) */
+.wb-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    border: 1px solid transparent;
+}
+
+.wb-state-ok {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86efac;
+    border-color: var(--wb-ok);
+}
+
+.wb-state-warning {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fde68a;
+    border-color: var(--wb-amber);
+}
+
+.wb-state-critical {
+    background: rgba(239, 68, 68, 0.25);
+    color: #fecaca;
+    border-color: var(--wb-danger);
+}
+
+@keyframes wb-pulse-warn-anim {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); }
+    50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+}
+
+@keyframes wb-pulse-crit-anim {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.65); }
+    50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+}
+
+.wb-pulse-warning {
+    animation: wb-pulse-warn-anim 2.2s ease-in-out infinite;
+}
+
+.wb-pulse-critical {
+    animation: wb-pulse-crit-anim 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wb-pulse-warning,
+    .wb-pulse-critical {
+        animation: none;
+    }
+}
+
 .wb-clock {
     font-size: 1.75rem;
     font-variant-numeric: tabular-nums;
     font-weight: 700;
+}
+
+/* Crisis Takeover Panel */
+.crisis-panel {
+    background: rgba(127, 29, 29, 0.35);
+    border: 2px solid var(--wb-danger);
+    border-radius: 0.75rem;
+    padding: 1.25rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.crisis-hidden {
+    display: none;
+}
+
+.crisis-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.crisis-title {
+    margin: 0;
+    font-size: 1.35rem;
+    color: #fecaca;
+    letter-spacing: 0.04em;
+}
+
+.crisis-timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.crisis-timeline-item {
+    background: rgba(11, 16, 32, 0.65);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    border-radius: 0.5rem;
+    padding: 0.6rem 0.9rem;
+    font-size: 1rem;
+}
+
+/* SLA Breach Ticker */
+.sla-ticker-bar {
+    background: var(--wb-surface);
+    border: 1px solid var(--wb-amber);
+    border-radius: 0.65rem;
+    padding: 0.75rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.sla-ticker-hidden {
+    display: none;
+}
+
+.sla-ticker-label {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: var(--wb-amber);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+}
+
+.sla-ticker-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.sla-ticker-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--wb-border);
+    border-radius: 0.4rem;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.9rem;
 }
 
 .wb-kpi-grid {

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 use GlpiPlugin\Wallboard\Access;
 use GlpiPlugin\Wallboard\Config as WallboardConfig;
+use GlpiPlugin\Wallboard\LayoutPreset;
 
 $token = isset($_GET['token']) ? (string) $_GET['token'] : '';
 
@@ -24,13 +25,19 @@ $access = new Access($config);
 $clientIp = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 
 try {
-    $access->authorize($token !== '' ? $token : null, $clientIp);
+    $auth = $access->authorize($token !== '' ? $token : null, $clientIp);
 } catch (\Throwable $e) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=UTF-8');
     echo 'Access denied: ' . $e->getMessage();
     exit;
 }
+
+$requestedPreset = isset($_GET['preset']) && is_string($_GET['preset']) ? $_GET['preset'] : null;
+$initialPreset = ($auth['preset'] ?? null) !== null
+    ? LayoutPreset::normalize($auth['preset'], $config->getDefaultPreset())
+    : LayoutPreset::normalize($requestedPreset, $config->getDefaultPreset());
+$presetDef = LayoutPreset::get($initialPreset);
 
 global $CFG_GLPI;
 $rootDoc = rtrim((string) ($CFG_GLPI['root_doc'] ?? ''), '/');
@@ -50,8 +57,10 @@ $jsUrl = $rootDoc . '/plugins/wallboard/public/wallboard.js';
 </head>
 <body>
     <main id="wallboard-root"
+          class="<?= $esc((string) $presetDef['theme_class']) ?>"
           data-snapshot-url="<?= $esc($snapshotUrl) ?>"
           data-kiosk-token="<?= $esc($token) ?>"
+          data-preset="<?= $esc($initialPreset) ?>"
           data-fallback-refresh="<?= (int) $config->getFallbackRefreshSeconds() ?>"
           data-rotation-interval="<?= (int) $config->getRotationIntervalSeconds() ?>">
         <section id="warroom-banner" class="banner banner-hidden" aria-live="assertive"></section>
@@ -59,13 +68,28 @@ $jsUrl = $rootDoc . '/plugins/wallboard/public/wallboard.js';
         <header class="wb-header">
             <div class="wb-title-block">
                 <h1 class="wb-title">GLPI Service Desk &amp; DSI</h1>
+                <span id="wb-preset-pill" class="wb-pill wb-pill-preset"><?= $esc((string) $presetDef['name']) ?></span>
                 <span id="wb-entity-pill" class="wb-pill">All Entities</span>
+                <span id="wb-health-badge" class="wb-badge wb-state-ok" aria-label="Overall health state">OK</span>
             </div>
             <div class="wb-meta">
                 <span id="wb-live-indicator" class="wb-status wb-status-idle">Connecting…</span>
                 <time id="wb-clock" class="wb-clock">--:--:--</time>
             </div>
         </header>
+
+        <section id="wb-crisis-panel" class="crisis-panel crisis-hidden" aria-live="assertive">
+            <div class="crisis-header">
+                <h2 class="crisis-title">MAJOR INCIDENT TAKEOVER (SEV1)</h2>
+                <span id="wb-crisis-comms" class="wb-badge wb-state-critical wb-pulse-critical">Comms cadence: --</span>
+            </div>
+            <ul id="wb-crisis-timeline" class="crisis-timeline"></ul>
+        </section>
+
+        <section id="wb-sla-ticker-bar" class="sla-ticker-bar sla-ticker-hidden" aria-label="SLA Breach Ticker">
+            <span class="sla-ticker-label">SLA BREACH TICKER</span>
+            <ul id="wb-sla-ticker" class="sla-ticker-list"></ul>
+        </section>
 
         <section class="wb-kpi-grid" aria-label="Key Performance Indicators">
             <article class="kpi-card kpi-warn">

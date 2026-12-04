@@ -11,7 +11,7 @@
 
 use Glpi\Plugin\Hooks;
 
-define('PLUGIN_WALLBOARD_VERSION', '0.1.0');
+define('PLUGIN_WALLBOARD_VERSION', '0.2.0');
 define('PLUGIN_WALLBOARD_MIN_GLPI', '11.0.0');
 define('PLUGIN_WALLBOARD_MAX_GLPI', '12.0.99');
 
@@ -76,6 +76,7 @@ function plugin_init_wallboard(): void
     // Registered before the try block so they are never skipped.
     $PLUGIN_HOOKS[Hooks::SECURED_CONFIGS]['wallboard'] = [
         'kiosk_signing_secret',
+        'kiosk_previous_signing_secret',
         'valkey_password',
     ];
 

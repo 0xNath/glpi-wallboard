@@ -14,6 +14,7 @@ declare(strict_types=1);
 use GlpiPlugin\Wallboard\Access;
 use GlpiPlugin\Wallboard\Config as WallboardConfig;
 use GlpiPlugin\Wallboard\EcosystemFeeds;
+use GlpiPlugin\Wallboard\LayoutPreset;
 use GlpiPlugin\Wallboard\Snapshot;
 
 $kioskTokenHeader = $_SERVER['HTTP_X_WALLBOARD_TOKEN'] ?? null;
@@ -79,6 +80,14 @@ try {
     global $DB;
     $feeds = (new EcosystemFeeds($config))->collect($entities, $DB ?? null, $valkey);
     $snapshot = (new Snapshot($config))->fromGlpiDb($DB, $entities, $auth['groups'], $feeds);
+    $requestedPreset = isset($_GET['preset']) && is_string($_GET['preset']) ? $_GET['preset'] : null;
+    $snapshot['preset'] = LayoutPreset::resolveEffectivePreset(
+        $requestedPreset,
+        $auth['preset'] ?? null,
+        $feeds,
+        $config->isAutoCrisisTakeoverEnabled(),
+        $config->getDefaultPreset()
+    );
     $snapshot['auth_mode'] = $auth['mode'];
     $snapshot['fallback_refresh_seconds'] = $config->getFallbackRefreshSeconds();
     $snapshot['rotation_interval_seconds'] = $config->getRotationIntervalSeconds();

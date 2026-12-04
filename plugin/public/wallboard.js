@@ -1,7 +1,7 @@
 /*
- * glpi-wallboard client (CSP-strict, textContent-only DOM rendering).
- * Subscribes to glpi-realtime events when available; falls back gracefully to
- * a long refresh interval to avoid MariaDB polling spam.
+ * glpi-wallboard client (CSP-strict, textContent-only DOM rendering, zero inline styles).
+ * Supports multi-screen layout presets, SEV1 crisis takeover, SLA breach ticker,
+ * traffic-light pulse badges, and glpi-realtime WS/SSE live push triggers.
  */
 (function () {
     "use strict";
@@ -13,14 +13,22 @@
 
     const snapshotUrl = root.dataset.snapshotUrl || "";
     const kioskToken = root.dataset.kioskToken || "";
+    const initialPreset = root.dataset.preset || "noc";
     let fallbackSeconds = Math.max(15, parseInt(root.dataset.fallbackRefresh || "60", 10) || 60);
     let rotationSeconds = Math.max(5, parseInt(root.dataset.rotationInterval || "30", 10) || 30);
 
     const els = {
         banner: document.getElementById("warroom-banner"),
+        presetPill: document.getElementById("wb-preset-pill"),
         entityPill: document.getElementById("wb-entity-pill"),
+        healthBadge: document.getElementById("wb-health-badge"),
         status: document.getElementById("wb-live-indicator"),
         clock: document.getElementById("wb-clock"),
+        crisisPanel: document.getElementById("wb-crisis-panel"),
+        crisisComms: document.getElementById("wb-crisis-comms"),
+        crisisTimeline: document.getElementById("wb-crisis-timeline"),
+        slaTickerBar: document.getElementById("wb-sla-ticker-bar"),
+        slaTickerList: document.getElementById("wb-sla-ticker"),
         unassigned: document.getElementById("kpi-unassigned"),
         overdue: document.getElementById("kpi-overdue"),
         slaCritical: document.getElementById("kpi-sla-critical"),
@@ -59,6 +67,119 @@
         while (node && node.firstChild) {
             node.removeChild(node.firstChild);
         }
+    }
+
+    function formatRemaining(seconds) {
+        const s = parseInt(seconds, 10) || 0;
+        if (s <= 0) {
+            return "BREACHED";
+        }
+        const mins = Math.ceil(s / 60);
+        return String(mins) + "m left";
+    }
+
+    function appendEcoCard(titleText, bodyText) {
+        if (!els.ecosystem) {
+            return;
+        }
+        const card = document.createElement("div");
+        card.className = "eco-card";
+        const title = document.createElement("div");
+        title.className = "eco-card-title";
+        title.textContent = titleText;
+        const body = document.createElement("div");
+        body.className = "eco-card-body";
+        body.textContent = bodyText;
+        card.appendChild(title);
+        card.appendChild(body);
+        els.ecosystem.appendChild(card);
+    }
+
+    function renderPresetAndHealth(snapshot) {
+        const presetInfo = snapshot.preset || null;
+        if (presetInfo && presetInfo.definition) {
+            const themeClass = String(presetInfo.definition.theme_class || "wb-preset-noc");
+            root.className = themeClass;
+            if (els.presetPill) {
+                const suffix = presetInfo.auto_switched ? " (AUTO-CRISIS)" : "";
+                els.presetPill.textContent = String(presetInfo.definition.name || "NOC") + suffix;
+            }
+        }
+
+        const thresholds = snapshot.thresholds || null;
+        if (els.healthBadge && thresholds && thresholds.overall) {
+            const state = String(thresholds.overall.state || "ok");
+            els.healthBadge.className = String(thresholds.overall.badge_class || "wb-badge wb-state-ok");
+            els.healthBadge.textContent = state.toUpperCase();
+        }
+    }
+
+    function renderCrisisPanel(snapshot) {
+        if (!els.crisisPanel || !els.crisisTimeline) {
+            return;
+        }
+        const presetInfo = snapshot.preset || {};
+        const warroom = snapshot.ecosystem && snapshot.ecosystem.warroom ? snapshot.ecosystem.warroom : null;
+        const isCrisis = presetInfo.effective_preset === "crisis" && warroom && warroom.available;
+
+        if (!isCrisis) {
+            els.crisisPanel.className = "crisis-panel crisis-hidden";
+            clearElement(els.crisisTimeline);
+            return;
+        }
+
+        els.crisisPanel.className = "crisis-panel";
+        if (els.crisisComms) {
+            const cadence = parseInt(warroom.comms_cadence_minutes || 0, 10);
+            const nextAt = warroom.next_comms_at ? " • Next: " + String(warroom.next_comms_at) : "";
+            els.crisisComms.textContent = cadence > 0
+                ? "Comms every " + String(cadence) + "m" + nextAt
+                : "Major Incident Active" + nextAt;
+        }
+
+        clearElement(els.crisisTimeline);
+        const timeline = Array.isArray(warroom.timeline) ? warroom.timeline : [];
+        if (timeline.length === 0) {
+            const li = document.createElement("li");
+            li.className = "crisis-timeline-item";
+            li.textContent = "War Room active — awaiting next incident commander update.";
+            els.crisisTimeline.appendChild(li);
+            return;
+        }
+        timeline.forEach(function (entry) {
+            const li = document.createElement("li");
+            li.className = "crisis-timeline-item";
+            const prefix = entry.at ? "[" + String(entry.at) + "] " : "";
+            li.textContent = prefix + String(entry.summary || "Update");
+            els.crisisTimeline.appendChild(li);
+        });
+    }
+
+    function renderSlaTicker(ticker) {
+        if (!els.slaTickerBar || !els.slaTickerList) {
+            return;
+        }
+        clearElement(els.slaTickerList);
+        if (!Array.isArray(ticker) || ticker.length === 0) {
+            els.slaTickerBar.className = "sla-ticker-bar sla-ticker-hidden";
+            return;
+        }
+        els.slaTickerBar.className = "sla-ticker-bar";
+        ticker.forEach(function (item) {
+            const li = document.createElement("li");
+            li.className = "sla-ticker-item";
+
+            const badge = document.createElement("span");
+            badge.className = String(item.badge_class || "wb-badge wb-state-warning");
+            badge.textContent = formatRemaining(item.remaining_seconds);
+
+            const text = document.createElement("span");
+            text.textContent = "#" + String(item.id || 0) + " " + String(item.title || item.category || "Ticket");
+
+            li.appendChild(badge);
+            li.appendChild(text);
+            els.slaTickerList.appendChild(li);
+        });
     }
 
     function renderKpis(kpis, label) {
@@ -148,46 +269,76 @@
             }
         }
 
-        // glpi-hive alerts card
-        const hive = ecosystem && ecosystem.hive ? ecosystem.hive : null;
-        if (hive && hive.available) {
-            const card = document.createElement("div");
-            card.className = "eco-card";
-            const title = document.createElement("div");
-            title.className = "eco-card-title";
-            title.textContent = "glpi-hive Live Alerts";
-            const body = document.createElement("div");
-            body.className = "eco-card-body";
-            const alerts = Array.isArray(hive.alerts) ? hive.alerts : [];
-            body.textContent = alerts.length === 0
-                ? "No active ticket storms or Dynatrace problems."
-                : alerts.map(function (a) { return "[" + String(a.severity || "HIGH") + "] " + String(a.title || "Alert"); }).join(" • ");
-            card.appendChild(title);
-            card.appendChild(body);
-            els.ecosystem.appendChild(card);
+        // glpi-oncall
+        const oncall = ecosystem && ecosystem.oncall ? ecosystem.oncall : null;
+        if (oncall && oncall.available) {
+            appendEcoCard(
+                "glpi-oncall Responder",
+                String(oncall.current_responder || "Unassigned") + " • " + String(oncall.schedule_name || "Primary") + " (L" + String(oncall.escalation_level || 1) + ")"
+            );
         }
 
-        // glpi-documentaliste RGPD card
+        // glpi-csat-pulse
+        const csat = ecosystem && ecosystem.csat_pulse ? ecosystem.csat_pulse : null;
+        if (csat && csat.available) {
+            appendEcoCard(
+                "glpi-csat-pulse Live CSAT",
+                String(csat.score_pct || 0) + "% (" + String(csat.trend || "flat") + ") • Weak signals: " + String(csat.weak_signals || 0)
+            );
+        }
+
+        // glpi-changeguard
+        const cg = ecosystem && ecosystem.changeguard ? ecosystem.changeguard : null;
+        if (cg && cg.available) {
+            const freezeLabel = cg.freeze_active ? "FREEZE ACTIVE" : "Open";
+            appendEcoCard(
+                "glpi-changeguard CAB & Freeze",
+                freezeLabel + " • Upcoming CAB: " + String(cg.upcoming_cab_count || 0) + " • High-risk: " + String(cg.high_risk_changes || 0)
+            );
+        }
+
+        // glpi-cmdb-drift
+        const drift = ecosystem && ecosystem.cmdb_drift ? ecosystem.cmdb_drift : null;
+        if (drift && drift.available) {
+            appendEcoCard(
+                "glpi-cmdb-drift Shadow IT",
+                "Shadow IT: " + String(drift.shadow_it_count || 0) + " • Unreconciled: " + String(drift.unreconciled_assets || 0)
+            );
+        }
+
+        // glpi-hive
+        const hive = ecosystem && ecosystem.hive ? ecosystem.hive : null;
+        if (hive && hive.available) {
+            const alerts = Array.isArray(hive.alerts) ? hive.alerts : [];
+            const alertSummary = alerts.length === 0
+                ? "No active storms"
+                : alerts.map(function (a) { return "[" + String(a.severity || "HIGH") + "] " + String(a.title || "Alert"); }).join(" • ");
+            appendEcoCard(
+                "glpi-hive Alerts & FinOps",
+                alertSummary + " • Budget: " + String(hive.budget_used_pct || 0) + "% • Deflected: " + String(hive.deflected_tickets || 0)
+            );
+        }
+
+        // glpi-onboarding
+        const onb = ecosystem && ecosystem.onboarding ? ecosystem.onboarding : null;
+        if (onb && onb.available) {
+            appendEcoCard(
+                "glpi-onboarding Arrivals",
+                "Active arrivals: " + String(onb.active_arrivals || 0) + " • Pending gear: " + String(onb.pending_equipment || 0)
+            );
+        }
+
+        // glpi-documentaliste
         const doc = ecosystem && ecosystem.documentaliste ? ecosystem.documentaliste : null;
         if (doc && doc.available) {
-            const card = document.createElement("div");
-            card.className = "eco-card";
-            const title = document.createElement("div");
-            title.className = "eco-card-title";
-            title.textContent = "glpi-documentaliste RGPD Guard";
-            const body = document.createElement("div");
-            body.className = "eco-card-body";
-            body.textContent = "Pending approvals: " + String(doc.pending_approvals || 0) + " • Blocked today: " + String(doc.daily_blocks || 0);
-            card.appendChild(title);
-            card.appendChild(body);
-            els.ecosystem.appendChild(card);
+            appendEcoCard(
+                "glpi-documentaliste RGPD Guard",
+                "Pending approvals: " + String(doc.pending_approvals || 0) + " • Blocked today: " + String(doc.daily_blocks || 0)
+            );
         }
 
         if (!els.ecosystem.firstChild) {
-            const empty = document.createElement("div");
-            empty.className = "eco-card";
-            empty.textContent = "Standalone mode (no companion ecosystem feeds active).";
-            els.ecosystem.appendChild(empty);
+            appendEcoCard("Standalone Mode", "No companion ecosystem feeds active.");
         }
     }
 
@@ -195,6 +346,10 @@
         if (!lastSnapshot) {
             return;
         }
+        renderPresetAndHealth(lastSnapshot);
+        renderCrisisPanel(lastSnapshot);
+        renderSlaTicker(lastSnapshot.sla_ticker || []);
+
         const byEntity = Array.isArray(lastSnapshot.by_entity) ? lastSnapshot.by_entity : [];
         if (rotationIndex >= 0 && rotationIndex < byEntity.length) {
             const slice = byEntity[rotationIndex];
@@ -219,8 +374,17 @@
         renderCurrentSlide();
     }
 
+    function buildRequestUrl() {
+        if (!snapshotUrl) {
+            return "";
+        }
+        const sep = snapshotUrl.indexOf("?") === -1 ? "?" : "&";
+        return snapshotUrl + sep + "preset=" + encodeURIComponent(initialPreset);
+    }
+
     function fetchSnapshot() {
-        if (!snapshotUrl || document.hidden) {
+        const url = buildRequestUrl();
+        if (!url || document.hidden) {
             return;
         }
         const headers = { Accept: "application/json" };
@@ -228,7 +392,7 @@
             headers["X-Wallboard-Token"] = kioskToken;
         }
 
-        fetch(snapshotUrl, { method: "GET", headers: headers, credentials: "same-origin" })
+        fetch(url, { method: "GET", headers: headers, credentials: "same-origin" })
             .then(function (resp) {
                 if (!resp.ok) {
                     throw new Error("HTTP " + String(resp.status));
@@ -243,7 +407,9 @@
                 if (data.rotation_interval_seconds) {
                     rotationSeconds = Math.max(5, parseInt(data.rotation_interval_seconds, 10) || rotationSeconds);
                 }
-                setStatus("Live", "wb-status-live");
+                const rt = data.ecosystem && data.ecosystem.realtime ? data.ecosystem.realtime : null;
+                const modeLabel = rt && rt.push_trigger_available ? "Live (" + String(rt.transport || "WS").toUpperCase() + ")" : "Live";
+                setStatus(modeLabel, "wb-status-live");
                 renderCurrentSlide();
             })
             .catch(function () {
@@ -261,8 +427,9 @@
         }, 2000);
     }
 
-    // Hook into glpi-realtime live events when present (zero polling spam).
+    // Hook into glpi-realtime live WS and SSE push events when present (zero polling spam).
     window.addEventListener("glpi-realtime:event", scheduleDebouncedRefresh);
+    window.addEventListener("glpi-realtime:sse", scheduleDebouncedRefresh);
     document.addEventListener("visibilitychange", function () {
         if (!document.hidden) {
             fetchSnapshot();
