@@ -18,7 +18,9 @@ include '../../../inc/includes.php';
 $issuedToken = null;
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-    \Session::checkCSRF($_POST);
+    if ((!defined('GLPI_VERSION') || version_compare((string) GLPI_VERSION, '12.0.0', '<')) && method_exists(\Session::class, 'checkCSRF')) {
+        \Session::checkCSRF($_POST);
+    }
 
     if (isset($_POST['rotate_kiosk_tokens'])) {
         $newGen = WallboardConfig::rotateKioskGeneration();
@@ -51,7 +53,7 @@ $settings = (new WallboardConfig())->all();
 
 $esc = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-echo '<div class="container-fluid" style="max-width: 820px;">';
+echo '<div class="container-xl py-3">';
 
 if ($issuedToken !== null) {
     echo '<div class="alert alert-success"><strong>New Kiosk Token (copy now, shown once):</strong><br>';
@@ -59,7 +61,9 @@ if ($issuedToken !== null) {
 }
 
 echo '<form method="post" action="' . $esc($_SERVER['PHP_SELF']) . '">';
-echo \Html::hidden('_glpi_csrf_token', ['value' => \Session::getNewCSRFToken()]);
+if ((!defined('GLPI_VERSION') || version_compare((string) GLPI_VERSION, '12.0.0', '<')) && method_exists(\Session::class, 'getNewCSRFToken')) {
+    echo \Html::hidden('_glpi_csrf_token', ['value' => \Session::getNewCSRFToken()]);
+}
 echo '<div class="card mb-4">';
 echo '<div class="card-header"><h3 class="card-title">GLPI Wallboard Configuration</h3></div>';
 echo '<div class="card-body">';
