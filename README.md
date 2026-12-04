@@ -11,9 +11,11 @@ Fed live by [`glpi-realtime`](https://github.com/0xNath/glpi-realtime),
 [`glpi-documentaliste`](https://github.com/0xNath/glpi-documentaliste), and
 [`glpi-warroom`](https://github.com/0xNath/glpi-warroom) — with **zero MariaDB polling spam**.
 
-| | |
+## Screenshots (GLPI 12)
+
+| Dark-Mode Live TV Wallboard (Zero-PII Queue) | Wallboard & Kiosk Security Configuration |
 |---|---|
-| ![Dark-mode TV wallboard with live KPIs, zero-PII queue, and ecosystem signals](docs/img/wallboard-tv.png) | ![Per-entity carousel rotation slide with scoped KPIs](docs/img/wallboard-entity.png) |
+| ![Real-time GLPI 12 dark-mode TV wallboard with live KPIs and zero-PII queue](docs/img/wallboard-live.png) | ![GLPI 12 Wallboard configuration with kiosk IP allowlist and ecosystem feeds](docs/img/wallboard-config.png) |
 
 ## Features
 

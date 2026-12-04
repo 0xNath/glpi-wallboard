@@ -66,7 +66,11 @@ function plugin_init_wallboard(): void
 {
     global $PLUGIN_HOOKS;
 
-    $PLUGIN_HOOKS[Hooks::CSRF_COMPLIANT]['wallboard'] = true;
+    if (defined(Hooks::class . '::CSRF_COMPLIANT')) {
+        $PLUGIN_HOOKS[Hooks::CSRF_COMPLIANT]['wallboard'] = true;
+    } else {
+        $PLUGIN_HOOKS['csrf_compliant']['wallboard'] = true;
+    }
 
     // Kiosk signing secret and Valkey password encrypted with GLPIKey.
     // Registered before the try block so they are never skipped.
